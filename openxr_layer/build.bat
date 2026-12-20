@@ -15,7 +15,7 @@ if errorlevel 1 (
 )
 
 echo [build] bin\OSC2GazeLayer.dll
-cl /nologo /LD /MT /std:c++17 /O2 /EHsc /D_CRT_SECURE_NO_WARNINGS /DNDEBUG ^
+cl /nologo /LD /MT /std:c++17 /O2 /EHsc /utf-8 /D_CRT_SECURE_NO_WARNINGS /DNDEBUG ^
    /Fo"bin\\" ^
    /I..\third_party\openxr ^
    src\log.cpp src\gaze.cpp src\layer.cpp ^
@@ -26,7 +26,7 @@ if errorlevel 1 (
 )
 
 echo [build] bin\layertest.exe
-cl /nologo /MT /std:c++17 /O2 /EHsc /D_CRT_SECURE_NO_WARNINGS /DNDEBUG ^
+cl /nologo /MT /std:c++17 /O2 /EHsc /utf-8 /D_CRT_SECURE_NO_WARNINGS /DNDEBUG ^
    /Fo"bin\\" ^
    src\layertest.cpp ^
    /Fe:bin\layertest.exe

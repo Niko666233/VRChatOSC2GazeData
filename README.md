@@ -233,8 +233,14 @@ Windows 上 Khronos loader 的规则（实测 + loader 源码）：
    必须位于我们的下面。**
 
 因此本层必须**写进 HKLM**并且**排在第一个**。`register_layer.bat`（或界面上的
-「注册 API 层（置顶）」按钮）做的就是这件事：保留已有 HKLM 层原顺序，只把自己的值删掉
-重加为第 0 个，并清掉 HKCU 里的同名条目（免得同一层被加载两次）。脚本会弹 UAC。
+「注册 API 层（置顶）」按钮）做两件事：
+
+1. 把清单和 DLL 复制到 `C:\Program Files\OSC2Gaze\openxr_layer\` 再注册那个路径——
+   DLL 放在用户目录时，沙盒化的 MS Store 应用（如 OpenXR Tools for Windows Mixed Reality）
+   可能加载不到，API 层管理器也会警告 “outside of Program Files”。**重新编译 DLL 后要再点一次
+   注册**才会更新 Program Files 里的副本。
+2. 保留已有 HKLM 层原顺序，只把自己的值删掉重加为第 0 个，并清掉两个配置单元里所有旧的
+   OSC2Gaze 条目（旧路径、HKCU 残留），免得同一层被加载两次。脚本会弹 UAC。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File openxr_layer\layer_registry.ps1 -Action list
@@ -249,6 +255,12 @@ powershell -ExecutionPolicy Bypass -File openxr_layer\layer_registry.ps1 -Action
 诊断（`openxr_layer.log`）：出现 `GIPA: handed out xrCreateActionSpace` 却没有后续
 `xrCreateActionSpace:` 行 = 指针给出去但调用没回来，被更上层的层截走了；连
 `GIPA: handed out ...` 都没有 = 上层没把我们的 GIPA 传给应用。
+
+> 维护者注（踩过的坑）：层转发 `xrCreateApiLayerInstance` 给下一层时，必须把
+> `apiLayerInfo->nextInfo` 前进一格（`nextLayerInfo.nextInfo = apiLayerInfo->nextInfo->next`）。
+> 原样转发的话，只有本层排在**最后**（下一跳是 loader 终结器、忽略该参数）时才碰巧正常；
+> 一旦排到中间或最上面，下一层拿到的是指向它自己的条目，会返回
+> `XR_ERROR_INITIALIZATION_FAILED (-6)`，表现为 **64 位 OpenXR 应用起不来运行时**。
 
 临时规避（不推荐长期用）：
 

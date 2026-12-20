@@ -33,7 +33,7 @@ bin\layertest.exe
 直接运行本目录下的脚本（写 HKLM 并把自己的排到层链最上面，会弹 UAC）：
 
 ```bat
-register_layer.bat      rem 注册：写 HKLM、把自己放第 0 位、清掉 HKCU 同名条目
+register_layer.bat      rem 注册：复制到 C:\Program Files\OSC2Gaze\openxr_layer 并写 HKLM 第 0 位
 unregister_layer.bat    rem 注销 HKLM + HKCU（幂等）
 layer_registry.ps1      rem 实际逻辑；-Action list 可查看全部隐式层与顺序
 ```

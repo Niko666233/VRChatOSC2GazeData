@@ -25,11 +25,21 @@ PFN_xrGetInstanceProcAddr g_activeGipa = nullptr; /* 实例建好后切到 layer
 PFN_xrCreateInstance g_stubCreateInstance = nullptr;
 
 XrResult XRAPI_CALL NextCreateApiLayerInstance(const XrInstanceCreateInfo* info,
-                                               const XrApiLayerCreateInfo* /*layerInfo*/,
+                                               const XrApiLayerCreateInfo* layerInfo,
                                                XrInstance* instance)
 {
-    printf("  [fake-loader] -> stub runtime xrCreateInstance (%u ext)\n",
-           info ? info->enabledExtensionCount : 0);
+    /* 链尾契约检查（真实 loader 下的下一层也会做类似校验）：
+       fake 链里入口条目的 next == nullptr，说明本层就是最后一层，
+       调用方必须把 layerInfo->nextInfo 前进一格（变成 nullptr）再调用。
+       若还指着入口条目，说明上一层没推进 nextInfo —— 真机上下一层要么
+       递归调自己、要么返回 XR_ERROR_INITIALIZATION_FAILED(-6)（实测过）。 */
+    const bool contract_ok = (layerInfo == nullptr) || (layerInfo->nextInfo == nullptr);
+    printf("  [fake-loader] -> stub runtime xrCreateInstance (%u ext) nextInfo=%s\n",
+           info ? info->enabledExtensionCount : 0,
+           contract_ok ? "nullptr(ok)" : "UNEXPECTED(未推进)");
+    if (!contract_ok) {
+        return XR_ERROR_INITIALIZATION_FAILED;
+    }
     return g_stubCreateInstance(info, instance);
 }
 

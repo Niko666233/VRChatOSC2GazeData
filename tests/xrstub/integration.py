@@ -88,6 +88,9 @@ def main() -> int:
         frames = re.findall(r"frame \d+: isActive=(\d+) flags=0x([0-9a-f]+) \(res=(-?\d+)\) "
                             r"q=\(([-0-9.]+),([-0-9.]+),([-0-9.]+),([-0-9.]+)\)", out)
         check(f"[{mode}] layer 抓到 3 帧", len(frames) == 3, f"got {len(frames)}")
+        check(f"[{mode}] 转发给下一层时推进了 nextInfo",
+              "nextInfo=nullptr(ok)" in out and "UNEXPECTED" not in out,
+              "见 fake-loader 输出")
 
         mface = re.search(r"systemProps=(-?\d+) eye=(\d+) lip=(\d+)", out)
         check(f"[{mode}] 系统属性报告面部追踪可用",

@@ -736,8 +736,17 @@ XrResult Layer_CreateApiLayerInstance(const XrInstanceCreateInfo* info,
         subInfo.enabledExtensionCount = static_cast<uint32_t>(filtered.size());
         subInfo.enabledExtensionNames = filtered.empty() ? nullptr : filtered.data();
 
+        /* 转发给下一层时必须把 nextInfo 前进一格（loader 的契约）：apiLayerInfo->nextInfo
+         * 描述的是「本层的下一层」，下一层拿到的必须是指向它自己的下一个的条目
+         * （apiLayerInfo->nextInfo->next）。直接原样转发会让下一层看到指向它自己的
+         * nextCreateApiLayerInstance —— 它要么递归调自己，要么校验失败返回
+         * XR_ERROR_INITIALIZATION_FAILED(-6)。排在最底层时 next 为 nullptr、终结器忽略
+         * 这个参数，所以以前没暴露。vectorxr 与 mbucchia 的层都是这么写的。 */
+        XrApiLayerCreateInfo nextLayerInfo = *apiLayerInfo;
+        nextLayerInfo.nextInfo = apiLayerInfo->nextInfo->next;
+
         XrInstance nextInstance = XR_NULL_HANDLE;
-        const XrResult res = nextCreate(&subInfo, apiLayerInfo, &nextInstance);
+        const XrResult res = nextCreate(&subInfo, &nextLayerInfo, &nextInstance);
         if (XR_FAILED(res)) {
             LogF("xrCreateApiLayerInstance: next layer/runtime failed with %d", (int)res);
             return res;

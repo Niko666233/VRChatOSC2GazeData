@@ -37,11 +37,11 @@ def read_order() -> list:
         return [winreg.EnumValue(k, i)[0] for i in range(n)]
 
 
-def run(action: str, manifest: str) -> int:
+def run(action: str, manifest: str, *extra: str) -> int:
     r = subprocess.run(
         ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", PS1,
          "-Action", action, "-Manifest", manifest, "-Key", TEST_KEY,
-         "-Hive", "CurrentUser", "-NoElevate"],
+         "-Hive", "CurrentUser", "-NoElevate", *extra],
         capture_output=True, text=True, encoding="gbk", errors="replace")
     if r.returncode != 0:
         print((r.stdout + r.stderr).strip()[:400])
@@ -61,7 +61,7 @@ def main() -> int:
     try:
         check("初始顺序 = 写入顺序", read_order() == others, str(read_order()))
 
-        rc = run("register", str(manifest))
+        rc = run("register", str(manifest), "-NoCopy")
         order = read_order()
         check("register 成功", rc == 0, f"rc={rc}")
         check("本层被放到第 0 位",
@@ -69,12 +69,29 @@ def main() -> int:
               str(order))
         check("其它层保持原相对顺序", order[1:] == others, str(order))
 
-        rc = run("register", str(manifest))
+        rc = run("register", str(manifest), "-NoCopy")
         check("重复 register 幂等", rc == 0 and read_order() == order, str(read_order()))
 
-        rc = run("unregister", str(manifest))
+        rc = run("unregister", str(manifest), "-NoCopy")
         check("unregister 还原", rc == 0 and read_order() == others, str(read_order()))
-        check("重复 unregister 不报错", run("unregister", str(manifest)) == 0)
+        check("重复 unregister 不报错", run("unregister", str(manifest), "-NoCopy") == 0)
+
+        # 复制安装：把清单 + DLL 复制到 InstallDir，注册的是 InstallDir 里的清单
+        (tmp_dir / "bin").mkdir()
+        (tmp_dir / "bin" / "OSC2GazeLayer.dll").write_bytes(b"MZ" + b"\0" * 62)
+        install_dir = tmp_dir / "installed"
+        rc = run("register", str(manifest), "-InstallDir", str(install_dir))
+        order = read_order()
+        installed_json = str(install_dir / "openxr_layer.json")
+        check("复制安装后注册的是 InstallDir 里的清单",
+              rc == 0 and bool(order) and os.path.normcase(order[0]) == os.path.normcase(installed_json),
+              str(order))
+        check("清单与 DLL 都被复制过去",
+              (install_dir / "openxr_layer.json").is_file()
+              and (install_dir / "bin" / "OSC2GazeLayer.dll").is_file())
+        rc = run("unregister", str(manifest), "-InstallDir", str(install_dir))
+        check("unregister 清掉注册并删掉 InstallDir",
+              rc == 0 and read_order() == others and not install_dir.exists(), str(read_order()))
     finally:
         try:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, TEST_KEY)

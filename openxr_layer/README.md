@@ -7,7 +7,9 @@
 - 层名：`XR_APILAYER_OSC2Gaze`
 - 数据源：命名共享内存 `Local\OSC2GazeShm_v1`（眼追，`../shared/osc2gaze_shm.h`）
   与 `Local\OSC2GazeFace_v1`（表情，`../shared/osc2gaze_face.h`）
-- 导出：`bin\OSC2GazeLayer.dll`（唯一导出符号 `xrNegotiateLoaderApiLayerInterface`）
+- 导出：`bin\OSC2GazeLayer.dll`（x64）与 `bin\win32\OSC2GazeLayer.dll`（x86，同一份源码），
+  唯一导出符号 `xrNegotiateLoaderApiLayerInterface`
+- 清单：`openxr_layer.json`（64 位）与 `openxr_layer_x86.json`（32 位，`library_path` 指向 x86 DLL）
 
 ## 构建
 
@@ -17,8 +19,9 @@
 cmd /c build.bat
 ```
 
-产物：`bin\OSC2GazeLayer.dll`（/MT 静态 CRT，无 VC 运行库依赖）与自测程序
-`bin\layertest.exe`。
+产物：`bin\OSC2GazeLayer.dll`（x64）、`bin\win32\OSC2GazeLayer.dll`（x86，/MT 静态 CRT，无 VC 运行库依赖）
+与自测程序 `bin\layertest.exe`。PE 文件不能同时装两个架构，所以 32 位应用走单独的 x86 DLL +
+`openxr_layer_x86.json`，注册在 `HKLM\SOFTWARE\WOW6432Node\Khronos\OpenXR\1\ApiLayers\Implicit`。
 
 自测程序做两件事：(a) 断言共享内存里的 `center_q` 旋转 (0,0,-1) 得到的方向与
 pitch/yaw 解析式一致（误差 < 1e-4）；(b) 打开共享内存打印一帧解码结果，没有
@@ -30,19 +33,24 @@ bin\layertest.exe
 
 ## 注册 / 注销
 
-直接运行本目录下的脚本（写 HKLM 并把自己的排到层链最上面，会弹 UAC）：
+直接运行本目录下的脚本（写 HKLM 64/32 位两份并把自己的排到层链最后，会弹 UAC）：
 
 ```bat
-register_layer.bat      rem 注册：复制到 C:\Program Files\OSC2Gaze\openxr_layer 并写 HKLM 第 0 位
+register_layer.bat      rem 注册：复制到 C:\Program Files\OSC2Gaze\openxr_layer 并写 HKLM 64/32 位最后一位
 unregister_layer.bat    rem 注销 HKLM + HKCU（幂等）
 layer_registry.ps1      rem 实际逻辑；-Action list 可查看全部隐式层与顺序
 ```
 
-等价的手工命令（`值名` 必须是 JSON 的**绝对路径**，且必须注册到 **Implicit**）：
+等价的手工命令（`值名` 必须是 JSON 的**绝对路径**，且必须注册到 **Implicit**；
+64 位写 `HKLM\Software\Khronos\...`，32 位写 `HKLM\Software\WOW6432Node\Khronos\...`，
+值写入顺序决定层顺序，本层要放**最后**）：
 
 ```bat
-reg add "HKCU\Software\Khronos\OpenXR\1\ApiLayers\Implicit" ^
-  /v "C:\Users\niko6\Desktop\Work\VRChatOSC2GazeData\openxr_layer\openxr_layer.json" ^
+reg add "HKLM\Software\Khronos\OpenXR\1\ApiLayers\Implicit" ^
+  /v "C:\Program Files\OSC2Gaze\openxr_layer\openxr_layer.json" ^
+  /t REG_DWORD /d 0 /f
+reg add "HKLM\Software\WOW6432Node\Khronos\OpenXR\1\ApiLayers\Implicit" ^
+  /v "C:\Program Files\OSC2Gaze\openxr_layer\openxr_layer_x86.json" ^
   /t REG_DWORD /d 0 /f
 ```
 

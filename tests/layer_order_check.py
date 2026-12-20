@@ -2,8 +2,12 @@
 
     python tests/layer_order_check.py
 
-验证：写入顺序 = 加载顺序；register 会把本层插到第 0 位且保留其它层原顺序；
-重复 register 幂等；unregister 还原原顺序。
+规则（实测 + loader 源码）：同键内枚举顺序 = 写入顺序；靠前的层更靠近应用。
+本层提供 XR_EXT_eye_gaze_interaction，消费它的层（Quad-Views-Foveated）必须在我们上面，
+所以 register 把本层**追加到最后一位**并保留其它层的相对顺序。
+
+验证：register 后本层在最后、其它层顺序不变、重复 register 幂等、unregister 还原；
+      带 -InstallDir 时清单与两个架构的 DLL 都复制过去。
 """
 
 from __future__ import annotations
@@ -57,6 +61,11 @@ def main() -> int:
     tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix="osc2gaze_layer_"))
     manifest = tmp_dir / "openxr_layer.json"
     manifest.write_text('{"file_format_version":"1.0.0"}', encoding="utf-8")
+    (tmp_dir / "openxr_layer_x86.json").write_text('{"file_format_version":"1.0.0"}', encoding="utf-8")
+    (tmp_dir / "bin").mkdir()
+    (tmp_dir / "bin" / "OSC2GazeLayer.dll").write_bytes(b"MZ" + b"\0" * 62)
+    (tmp_dir / "bin" / "win32").mkdir()
+    (tmp_dir / "bin" / "win32" / "OSC2GazeLayer.dll").write_bytes(b"MZ" + b"\0" * 62)
 
     try:
         check("初始顺序 = 写入顺序", read_order() == others, str(read_order()))
@@ -64,10 +73,10 @@ def main() -> int:
         rc = run("register", str(manifest), "-NoCopy")
         order = read_order()
         check("register 成功", rc == 0, f"rc={rc}")
-        check("本层被放到第 0 位",
-              bool(order) and os.path.normcase(order[0]) == os.path.normcase(str(manifest)),
+        check("本层被追加到最后一位",
+              len(order) == 4 and os.path.normcase(order[-1]) == os.path.normcase(str(manifest)),
               str(order))
-        check("其它层保持原相对顺序", order[1:] == others, str(order))
+        check("其它层保持原相对顺序", order[:-1] == others, str(order))
 
         rc = run("register", str(manifest), "-NoCopy")
         check("重复 register 幂等", rc == 0 and read_order() == order, str(read_order()))
@@ -76,22 +85,22 @@ def main() -> int:
         check("unregister 还原", rc == 0 and read_order() == others, str(read_order()))
         check("重复 unregister 不报错", run("unregister", str(manifest), "-NoCopy") == 0)
 
-        # 复制安装：把清单 + DLL 复制到 InstallDir，注册的是 InstallDir 里的清单
-        (tmp_dir / "bin").mkdir()
-        (tmp_dir / "bin" / "OSC2GazeLayer.dll").write_bytes(b"MZ" + b"\0" * 62)
+        # 复制安装：清单（64+32）与两个架构的 DLL 复制到 InstallDir，注册 InstallDir 里的 64 位清单
         install_dir = tmp_dir / "installed"
         rc = run("register", str(manifest), "-InstallDir", str(install_dir))
         order = read_order()
         installed_json = str(install_dir / "openxr_layer.json")
         check("复制安装后注册的是 InstallDir 里的清单",
-              rc == 0 and bool(order) and os.path.normcase(order[0]) == os.path.normcase(installed_json),
+              rc == 0 and bool(order) and os.path.normcase(order[-1]) == os.path.normcase(installed_json),
               str(order))
-        check("清单与 DLL 都被复制过去",
+        check("清单 64/32 与 DLL 64/32 都被复制过去",
               (install_dir / "openxr_layer.json").is_file()
-              and (install_dir / "bin" / "OSC2GazeLayer.dll").is_file())
+              and (install_dir / "openxr_layer_x86.json").is_file()
+              and (install_dir / "bin" / "OSC2GazeLayer.dll").is_file()
+              and (install_dir / "bin" / "win32" / "OSC2GazeLayer.dll").is_file())
         rc = run("unregister", str(manifest), "-InstallDir", str(install_dir))
-        check("unregister 清掉注册并删掉 InstallDir",
-              rc == 0 and read_order() == others and not install_dir.exists(), str(read_order()))
+        # 测试模式(-Key)不会动 InstallDir 目录本身（防止误删真实安装），只验证注册已清掉
+        check("unregister 清掉注册", rc == 0 and read_order() == others, str(read_order()))
     finally:
         try:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, TEST_KEY)

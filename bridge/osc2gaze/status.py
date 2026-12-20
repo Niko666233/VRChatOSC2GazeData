@@ -11,20 +11,27 @@ __all__ = ["openxr_layer_registered", "openxr_layer_status", "openxr_layers",
            "steamvr_driver_registered", "steamvr_paths"]
 
 
-def _enum_implicit(hive, hive_name: str) -> List[Dict[str, Any]]:
-    """按 loader 真实顺序列出某个配置单元里的隐式层。
+KEY_PATH_64 = r"Software\\Khronos\\OpenXR\\1\\ApiLayers\\Implicit"
+KEY_PATH_32 = r"Software\\WOW6432Node\\Khronos\\OpenXR\\1\\ApiLayers\\Implicit"
+
+
+def _enum_implicit(hive, hive_name: str, key_path: str = KEY_PATH_64,
+                   arch: str = "64") -> List[Dict[str, Any]]:
+    """按 loader 真实顺序列出某个配置单元/视图里的隐式层。
 
     Windows 上 Khronos loader 先枚举 HKLM、再枚举 HKCU，各自按注册表值的
-    写入顺序（不是字母序）；先出现 = 离应用更近（topmost）。
+    写入顺序（不是字母序）；先出现 = 离应用更近。32 位进程看到的是
+    WOW6432Node 视图（KEY_PATH_32）。
     """
     out: List[Dict[str, Any]] = []
     try:
-        with winreg.OpenKey(hive, r"Software\Khronos\OpenXR\1\ApiLayers\Implicit") as key:
+        with winreg.OpenKey(hive, key_path) as key:
             count = winreg.QueryInfoKey(key)[1]
             for i in range(count):
                 name, value, _ = winreg.EnumValue(key, i)
                 out.append({
                     "hive": hive_name,
+                    "arch": arch,
                     "index": i,
                     "name": name,
                     "value": int(value),
@@ -36,25 +43,33 @@ def _enum_implicit(hive, hive_name: str) -> List[Dict[str, Any]]:
 
 
 def openxr_layers() -> List[Dict[str, Any]]:
-    """所有隐式层，按 loader 的加载顺序（HKLM 在前）。"""
-    return _enum_implicit(winreg.HKEY_LOCAL_MACHINE, "HKLM") + \
-        _enum_implicit(winreg.HKEY_CURRENT_USER, "HKCU")
+    """所有隐式层，按 loader 的加载顺序（HKLM 64 位视图 → HKLM 32 位视图 → HKCU）。"""
+    return (_enum_implicit(winreg.HKEY_LOCAL_MACHINE, "HKLM", KEY_PATH_64, "64")
+            + _enum_implicit(winreg.HKEY_LOCAL_MACHINE, "HKLM", KEY_PATH_32, "32")
+            + _enum_implicit(winreg.HKEY_CURRENT_USER, "HKCU", KEY_PATH_64, "64"))
 
 
 def openxr_layer_status() -> Dict[str, Any]:
-    """本层在两层配置单元里的位置，以及总层数（GUI 状态用）。"""
-    hklm = _enum_implicit(winreg.HKEY_LOCAL_MACHINE, "HKLM")
-    hkcu = _enum_implicit(winreg.HKEY_CURRENT_USER, "HKCU")
-    ours_hklm = next((e["index"] for e in hklm if e["ours"]), None)
-    ours_hkcu = next((e["index"] for e in hkcu if e["ours"]), None)
+    """本层在 64/32 位视图与 HKCU 里的位置（GUI 状态用）。
+
+    `last` = 在该视图里排最后（最靠近运行时）。本层提供 XR_EXT_eye_gaze_interaction，
+    消费它的层（Quad-Views-Foveated 等）必须在我们上面，所以「最后」才是理想位置。
+    """
+    hklm64 = _enum_implicit(winreg.HKEY_LOCAL_MACHINE, "HKLM", KEY_PATH_64, "64")
+    hklm32 = _enum_implicit(winreg.HKEY_LOCAL_MACHINE, "HKLM", KEY_PATH_32, "32")
+    hkcu = _enum_implicit(winreg.HKEY_CURRENT_USER, "HKCU", KEY_PATH_64, "64")
+
+    def ours(items):
+        return next((e["index"] for e in items if e["ours"]), None)
+
+    o64, o32, ocu = ours(hklm64), ours(hklm32), ours(hkcu)
     return {
-        "hklm": hklm,
-        "hkcu": hkcu,
-        "hklm_count": len(hklm),
-        "ours_hklm": ours_hklm,       # None = 不在 HKLM
-        "ours_hkcu": ours_hkcu,       # None = 不在 HKCU
-        "topmost": ours_hklm == 0,    # HKLM 第 0 个 = 离应用最近
-        "elevated_visible": ours_hklm is not None,
+        "hklm64": hklm64, "hklm32": hklm32, "hkcu": hkcu,
+        "hklm64_count": len(hklm64), "hklm32_count": len(hklm32),
+        "ours64": o64, "ours32": o32, "ours_hkcu": ocu,
+        "last64": o64 is not None and o64 == len(hklm64) - 1,
+        "last32": o32 is not None and o32 == len(hklm32) - 1,
+        "both": o64 is not None and o32 is not None,
     }
 
 

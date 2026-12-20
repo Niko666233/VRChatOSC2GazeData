@@ -67,7 +67,7 @@ int main(int argc, char** argv)
 {
     const char* layerPath = argc > 1 ? argv[1]
                                      : "..\\..\\openxr_layer\\bin\\OSC2GazeLayer.dll";
-    const char* stubPath = "xrstub.dll";
+    const char* stubPath = argc > 2 ? argv[2] : "xrstub.dll";
 
     HMODULE stub = LoadLibraryA(stubPath);
     if (!stub) {

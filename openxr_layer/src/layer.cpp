@@ -440,8 +440,8 @@ XrResult XRAPI_PTR Layer_CreateApiLayerInstance(const XrInstanceCreateInfo* info
                                                 const XrApiLayerCreateInfo* apiLayerInfo,
                                                 XrInstance* instance);
 
-XrResult Layer_GetInstanceProcAddr(XrInstance instance, const char* name,
-                                   PFN_xrVoidFunction* function)
+XrResult XRAPI_PTR Layer_GetInstanceProcAddr(XrInstance instance, const char* name,
+                                              PFN_xrVoidFunction* function)
 {
     try {
         LogInit();
@@ -686,9 +686,9 @@ XrResult XRAPI_PTR fxrEnumerateInstanceExtensionProperties(const char* layerName
     }
 }
 
-XrResult Layer_CreateApiLayerInstance(const XrInstanceCreateInfo* info,
-                                      const XrApiLayerCreateInfo* apiLayerInfo,
-                                      XrInstance* instance)
+XrResult XRAPI_PTR Layer_CreateApiLayerInstance(const XrInstanceCreateInfo* info,
+                                                const XrApiLayerCreateInfo* apiLayerInfo,
+                                                XrInstance* instance)
 {
     try {
         LogInit();

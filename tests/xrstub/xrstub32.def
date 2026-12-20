@@ -1,0 +1,4 @@
+; x86 stub runtime exports the loader entry point undecorated (stdcall would mangle it)
+LIBRARY xrstub32
+EXPORTS
+    xrNegotiateLoaderRuntimeInterface = _xrNegotiateLoaderRuntimeInterface@8

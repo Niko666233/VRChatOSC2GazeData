@@ -78,7 +78,7 @@ python tests\cpp_integration.py
 
 ### B3. 装 OpenXR 层并确认被加载
 
-1. 运行 `openxr_layer\register_layer.bat`（会弹 UAC：写 HKLM 并把本层放第 0 位）。
+1. 运行 `openxr_layer\register_layer.bat`（会弹 UAC：写 HKLM 64/32 位并把本层放最后一位）。
 2. 启动一个 OpenXR 应用（SteamVR 环境下随便一个 OpenXR 游戏，或 SteamVR 自带的
    OpenXR 示例）。
 3. 看 `%LOCALAPPDATA%\OSC2Gaze\openxr_layer.log`。

@@ -289,7 +289,7 @@ class App:
         btns.grid(row=0, column=1, rowspan=2, sticky="e")
         ttk.Button(btns, text="OpenXR 层目录", command=lambda: self._open_dir("openxr_layer")).pack(side="left", padx=3)
         ttk.Button(btns, text="SteamVR 驱动目录", command=lambda: self._open_dir("steamvr_driver")).pack(side="left", padx=3)
-        ttk.Button(btns, text="注册 API 层（置顶）", command=self._register_layer).pack(side="left", padx=3)
+        ttk.Button(btns, text="注册 API 层（置底）", command=self._register_layer).pack(side="left", padx=3)
 
         frm.rowconfigure(3, weight=1)
 
@@ -576,7 +576,7 @@ class App:
         self.log(fmt("copy_ok"))
 
     def _register_layer(self) -> None:
-        """跑 openxr_layer/register_layer.bat：写 HKLM 并把本层放到层链最上面（会弹 UAC）。"""
+        """跑 openxr_layer/register_layer.bat：写 HKLM 64/32 两份并把本层放到层链最后（会弹 UAC）。"""
         bat = os.path.join(ROOT_DIR, "openxr_layer", "register_layer.bat")
         if not os.path.isfile(bat):
             self.log(fmt("dir_missing", path=bat))
@@ -661,14 +661,20 @@ class App:
                                     f"SteamVR {drv}（{r['drv_frames']} 帧）"))
 
             st = openxr_layer_status()
-            if st["ours_hklm"] is not None:
-                if st["topmost"]:
-                    self.lbl_xr_state.configure(
-                        text=fmt("layer_ok_top", total=st["hklm_count"]), style="Ok.TLabel")
-                else:
-                    self.lbl_xr_state.configure(
-                        text=fmt("layer_ok_notop", pos=st["ours_hklm"] + 1,
-                                 total=st["hklm_count"]), style="Hint.TLabel")
+            if st["both"] and st["last64"] and st["last32"]:
+                self.lbl_xr_state.configure(
+                    text=fmt("layer_ok_both", p64=st["hklm64_count"], p32=st["hklm32_count"]),
+                    style="Ok.TLabel")
+            elif st["ours64"] is not None and not st["both"]:
+                self.lbl_xr_state.configure(text=fmt("layer_only64"), style="Hint.TLabel")
+            elif st["ours64"] is not None or st["ours32"] is not None:
+                self.lbl_xr_state.configure(
+                    text=fmt("layer_not_last",
+                             p64=(st["ours64"] + 1) if st["ours64"] is not None else 0,
+                             t64=st["hklm64_count"],
+                             p32=(st["ours32"] + 1) if st["ours32"] is not None else 0,
+                             t32=st["hklm32_count"]),
+                    style="Hint.TLabel")
             elif st["ours_hkcu"] is not None:
                 self.lbl_xr_state.configure(text=fmt("layer_hkcu_only"), style="Bad.TLabel")
             else:

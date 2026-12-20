@@ -10,6 +10,10 @@
             {
                 "name": "XR_EXT_eye_gaze_interaction",
                 "extension_version": "2"
+            },
+            {
+                "name": "XR_HTC_facial_tracking",
+                "extension_version": "1"
             }
         ],
         "disable_environment": "DISABLE_XR_API_LAYER_OSC2GAZE"

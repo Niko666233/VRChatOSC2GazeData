@@ -80,7 +80,7 @@ VRChatOSC2GazeData/
 
 两条输出互相独立，按你的应用选一条或都装：
 
-* **OpenXR 应用**：运行 `openxr_layer/register_layer.bat`（写 HKLM 并排到层链最上面，弹 UAC），
+* **OpenXR 应用**：运行 `openxr_layer/register_layer.bat`（写 HKLM 64+32 位两份并排到层链最后，弹 UAC），
   之后启动 OpenXR 应用即可。SteamVR 里「设置 → 开发者 → API 层」能看到
   `OSC2Gaze Eye Tracking`。
 * **SteamVR / OpenVR 应用**：先完全关掉 SteamVR，再运行
@@ -219,28 +219,36 @@ Tracking Keys」时，Cymple 这类设备会改成只发这一条地址，里面
 | SteamVR 里没数据 | 看 `%LOCALAPPDATA%\OSC2Gaze\steamvr_driver.log` 与 `%LOCALAPPDATA%\openvr\vrserver.txt` 里搜 `OSC2Gaze` |
 | 两个眼追来源打架 | 只保留一个提供眼追的层/驱动（SteamVR 同一时间只该有一个） |
 
-## 层顺序：为什么必须写 HKLM 且排在最上面（重要）
+## 层顺序：为什么必须写 HKLM 且排在最后（重要）
 
 Windows 上 Khronos loader 的规则（实测 + loader 源码）：
 
 1. 先枚举 `HKLM\Software\Khronos\OpenXR\1\ApiLayers\Implicit`，再枚举 `HKCU\...`；
    但**进程以管理员身份运行时（高完整性）只读 HKLM**，HKCU 里的层对它等于不存在。
+   32 位进程看到的是 `HKLM\Software\WOW6432Node\Khronos\OpenXR\1\ApiLayers\Implicit`
+   （WOW6432Node 视图），所以 64 位和 32 位各注册一份清单：`openxr_layer.json` 指向
+   `bin\OSC2GazeLayer.dll`，`openxr_layer_x86.json` 指向 `bin\win32\OSC2GazeLayer.dll`
+   （同一份源码编译出的 x86 DLL，PE 架构不可能塞进同一个文件）。
 2. 同一个键里的枚举顺序 = **注册表值的写入顺序**，不是字母序。先枚举到的层在层链最上面，
    离应用最近（loader 倒序串起层链，第一个变成 topmost）。
-3. 排在下面的层调用 `xrGetSystemProperties` / `xrLocateSpace` /
-   `xrSuggestInteractionProfileBindings` 时，只有先经过本层，才能看到我们注入的
-   `supportsEyeGazeInteraction`、扩展和注视姿态。**所以需要眼追数据的其它 API 层
-   必须位于我们的下面。**
+3. 本层提供 `XR_EXT_eye_gaze_interaction` 与 `XR_HTC_facial_tracking`。**消费眼追数据的层
+   （Quad-Views-Foveated、OpenXR-Toolkit、StreamMirror 等）必须排在我们上面**：
+   它们在上层调用 `xrGetSystemProperties` / `xrCreateActionSpace` / `xrLocateSpace`，
+   loader 顺着层链往下转发到本层，它们才看得到我们注入的 `supportsEyeGazeInteraction`、
+   扩展和注视姿态。管理器把本层排到第一位时会直接报：
+   `XR_APILAYER_MBUCCHIA_quad_views_foveated ... must be above XR_APILAYER_OSC2Gaze ...
+   because it provides XR_EXT_eye_gaze_interaction`。所以本层应当排**最后一位**
+   （最靠近运行时），而不是最前面。
 
-因此本层必须**写进 HKLM**并且**排在第一个**。`register_layer.bat`（或界面上的
-「注册 API 层（置顶）」按钮）做两件事：
+因此本层要**写进 HKLM 的 64 位与 32 位两个视图**并且**排在最后**。`register_layer.bat`
+（或界面上的「注册 API 层（置底）」按钮）做这些事：
 
-1. 把清单和 DLL 复制到 `C:\Program Files\OSC2Gaze\openxr_layer\` 再注册那个路径——
+1. 把两份清单和两个架构的 DLL 复制到 `C:\Program Files\OSC2Gaze\openxr_layer\` 再注册那个路径——
    DLL 放在用户目录时，沙盒化的 MS Store 应用（如 OpenXR Tools for Windows Mixed Reality）
    可能加载不到，API 层管理器也会警告 “outside of Program Files”。**重新编译 DLL 后要再点一次
    注册**才会更新 Program Files 里的副本。
-2. 保留已有 HKLM 层原顺序，只把自己的值删掉重加为第 0 个，并清掉两个配置单元里所有旧的
-   OSC2Gaze 条目（旧路径、HKCU 残留），免得同一层被加载两次。脚本会弹 UAC。
+2. 保留其它层原顺序，把自己的值删掉重加为**最后一个**（64 位键与 WOW6432Node 键各做一次），
+   并清掉两个配置单元里旧的 OSC2Gaze 条目（旧路径、HKCU 残留），免得同一层被加载两次。脚本会弹 UAC。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File openxr_layer\layer_registry.ps1 -Action list
@@ -248,9 +256,10 @@ powershell -ExecutionPolicy Bypass -File openxr_layer\layer_registry.ps1 -Action
 powershell -ExecutionPolicy Bypass -File openxr_layer\layer_registry.ps1 -Action unregister
 ```
 
-界面「安装 / 连接状态」会显示层的位置：`已注册 HKLM · 第 1 位（共 6 层）` 是理想状态；
-显示 `第 N 位` 说明有别的层排在前面（点「注册 API 层（置顶）」即可），
-显示 `只在 HKCU` 说明管理员运行的应用读不到本层。
+界面「安装 / 连接状态」会显示层的位置：`已注册 HKLM 64+32 位 · 层链最后一位（64:7 32:2）`
+是理想状态；显示 `只有 64 位已注册` 说明 32 位应用拿不到眼追；显示 `已注册但不在最后`
+说明有别的层排在了我们下面（点「注册 API 层（置底）」即可）；显示 `只在 HKCU` 说明
+管理员运行的应用读不到本层。
 
 诊断（`openxr_layer.log`）：出现 `GIPA: handed out xrCreateActionSpace` 却没有后续
 `xrCreateActionSpace:` 行 = 指针给出去但调用没回来，被更上层的层截走了；连

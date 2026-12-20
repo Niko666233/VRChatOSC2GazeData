@@ -1,7 +1,7 @@
 # OSC2Gaze OpenXR API 层
 
 把 `bridge/` 写入共享内存的眼追数据，以 **XR_EXT_eye_gaze_interaction** 扩展的形式提供给
-任意 OpenXR 应用（如 VRChat）；同一份数据的面部部分以 **XR_HTC_facial_tracking** 提供
+任意 OpenXR 应用（VRChat 电脑版没有 OpenXR 模式，不经过本层）；同一份数据的面部部分以 **XR_HTC_facial_tracking** 提供
 （14 个眼睛 + 37 个嘴部权重，索引与 `XrEyeExpressionHTC` / `XrLipExpressionHTC` 一致）。
 
 - 层名：`XR_APILAYER_OSC2Gaze`

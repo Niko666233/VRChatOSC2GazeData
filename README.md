@@ -1,22 +1,29 @@
-# OSC2Gaze
+# VRChatOSC2GazeData
 
 把**第三方眼动追踪外设**的 OSC 数据，转换成 **OpenXR / SteamVR(OpenVR) 眼追数据**的桥接工具。
+（工具名、OpenXR 层名 `XR_APILAYER_OSC2Gaze`、共享内存名沿用 OSC2Gaze；仓库名为 VRChatOSC2GazeData。）
 
 市面上大多数眼追外设（EyeTrackVR、Cymple、Project Babble 一类）只会把注视角度用
-**VRChat 格式的 OSC** 发出去，于是只有 VRChat 能用；任何走 OpenXR
-`XR_EXT_eye_gaze_interaction` 或 SteamVR 眼追通道的应用（VRChat 的 OpenXR 模式、
-各种 VR 游戏、注视点渲染工具、评测软件……）都读不到。
+**VRChat 格式的 OSC** 发出去，于是只有 VRChat 能用；其它走 OpenXR
+`XR_EXT_eye_gaze_interaction` / `XR_HTC_facial_tracking` 或 SteamVR(OpenVR) 眼追通道的应用
+（OpenXR 游戏与工具、注视点渲染工具、评测软件……）都读不到。
 
-OSC2Gaze 补上这一段：**OSC 进，OpenXR / OpenVR 出**，同时把原始 OSC 原封不动转发给
+本工具补上这一段：**OSC 进，OpenXR / OpenVR 出**，同时把原始 OSC 原封不动转发给
 VRChat，两边互不影响。眼追之外，设备发来的**面部表情参数**（下颌/嘴/舌/眼睑）也会被
 换算成 `XR_HTC_facial_tracking` 的 51 个 blend shape 权重交给 OpenXR 应用。
+
+> **VRChat 的电脑版没有 OpenXR 模式**：桌面端走 SteamVR(OpenVR) 或 Oculus PC 运行时。
+> 所以 VRChat 吃的是「原样转发」过去的那份 VRChat 格式 OSC（以及 SteamVR 眼追那条路），
+> OpenXR 层是给**其它** OpenXR 应用（OpenXR 游戏、OpenXR-Eye-Tester、Quad-Views 这类注视点渲染层……）用的。
 
 > **English** — OSC2Gaze reads the VRChat-flavoured OSC that third-party eye/face trackers
 > (Cymple, EyeTrackVR, Project Babble, …) emit, and republishes it as OpenXR eye gaze
 > (`XR_EXT_eye_gaze_interaction`), HTC facial tracking (`XR_HTC_facial_tracking`) and a
 > SteamVR/OpenVR eye-tracking channel — while forwarding the original OSC bytes verbatim to
 > VRChat. Python bridge + tkinter GUI (中文 / English), a built-in tracker simulator, and
-> hardware-free self-tests.
+> hardware-free self-tests. Note: VRChat on PC has **no OpenXR mode** (it runs on
+> SteamVR/OpenVR or the Oculus PC runtime), so VRChat itself uses the forwarded OSC /
+> SteamVR path — the OpenXR layer is for other OpenXR applications.
 >
 > 界面中英双语：右下角下拉框随时切换，或 `python bridge/run.py --lang en`。
 
@@ -88,6 +95,8 @@ VRChatOSC2GazeData/
   `%LOCALAPPDATA%\OSC2Gaze\steamvr_driver.log` 里打日志。
 
 > 只想用其中一条时，另一条不注册就行；两者同时启用也不会打架（OpenXR 层的数据优先）。
+>
+> VRChat 电脑版没有 OpenXR 模式，不会经过 OpenXR 层：给 VRChat 的眼追走 SteamVR 驱动（或直接让它吃转发过去的 OSC / 原生面捕）。OpenXR 层只对其它 OpenXR 应用生效。
 
 ## 没有硬件时怎么验证
 
@@ -286,8 +295,8 @@ openxr_layer\tools\恢复其它API层(管理员).bat          rem 从 tools\othe
   只有运行时暂时无法定位该 base space（例如会话还没跑起来）时，才退回头显本地姿态。
 * **OpenXR 侧的表情走 `XR_HTC_facial_tracking`**：层把共享内存里的 51 个权重（14 眼 + 37 嘴）
   当成 HTC 面部追踪交出去，并声明 `supportEyeFacialTracking` / `supportLipFacialTracking`
-  都支持。因此能读这个扩展的应用（VRChat 的 OpenXR 模式、支持 VIVE 面捕的 Unity/UE 应用）
-  在 OpenXR 下也能拿到表情。**但如果你的机器上装了真正的 HTC 面捕层，两者会抢同一个扩展**，
+  都支持。因此能读这个扩展的应用（支持 VIVE 面捕的 Unity/UE 应用、支持 `XR_HTC_facial_tracking` 的
+  OpenXR 应用）在 OpenXR 下也能拿到表情（VRChat 电脑版没有 OpenXR 模式，不在此列）。**但如果你的机器上装了真正的 HTC 面捕层，两者会抢同一个扩展**，
   只能留一个。
 * **权重是按 VRCFT 参数近似换算的**，不是 HTC 原厂标定：睁闭眼用 0.75 中立点线性映射
   （`blink = (0.75 − lid)/0.75`、`wide = (lid − 0.75)/0.25`），舌头斜向用矢量长度近似，
